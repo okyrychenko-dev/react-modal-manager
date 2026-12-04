@@ -42,8 +42,11 @@ const handle: ModalHandle<RenameResult> = registry.open("rename", {
   currentName: "Quarterly report",
 });
 
+// @ts-expect-error The registry input must match the selected definition.
 registry.open("rename", { reportName: "Quarterly report" });
+// @ts-expect-error A modal with required input must receive it.
 manager.open(renameModal);
+// @ts-expect-error A registry entry with required input must receive it.
 registry.open("rename");
 
 type EmptyModalValue = ReturnType<VoidFunction>;
@@ -110,8 +113,10 @@ expectType<Promise<RenameResult>>(tracked);
 expectType<() => boolean>(owner.captureLifetime());
 
 owner.dismissAll();
+// @ts-expect-error Tracking requires a modal handle with its own dismiss method.
 owner.track(tracked);
 
+// @ts-expect-error The tracked promise must keep its declared result type.
 expectType<Promise<number>>(tracked);
 
 expectType<() => OwnedModalHandles>(useOwnedModalHandles);

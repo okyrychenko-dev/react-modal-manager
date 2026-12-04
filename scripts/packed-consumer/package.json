@@ -1,0 +1,8 @@
+{
+  "name": "@react-modal-manager/packed-type-consumer",
+  "private": true,
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "5.1.6"
+  }
+}

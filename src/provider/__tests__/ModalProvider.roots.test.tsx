@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useModalManager } from "../../hooks";
 import { createModal } from "../../registry/createModal";
 import { ModalProvider } from "../ModalProvider";
@@ -51,15 +51,6 @@ function RootModalOpener({
 }
 
 describe("ModalProvider roots", () => {
-  const pendingHandles: Array<ModalHandle<string>> = [];
-
-  afterEach(() => {
-    for (const handle of pendingHandles) {
-      handle.dismiss();
-    }
-    pendingHandles.length = 0;
-  });
-
   it("should isolate modal work between independently rendered roots", async () => {
     let firstHandle: Optional<ModalHandle<string>>;
     let secondHandle: Optional<ModalHandle<string>>;
@@ -70,7 +61,6 @@ describe("ModalProvider roots", () => {
           rootName="first root"
           onOpen={(handle) => {
             firstHandle = handle;
-            pendingHandles.push(handle);
           }}
         />
       </ModalProvider>,
@@ -81,7 +71,6 @@ describe("ModalProvider roots", () => {
           rootName="second root"
           onOpen={(handle) => {
             secondHandle = handle;
-            pendingHandles.push(handle);
           }}
         />
       </ModalProvider>,
@@ -117,32 +106,23 @@ describe("ModalProvider roots", () => {
   });
 
   it("should route nested and adjacent consumers to their nearest provider", () => {
+    const instanceIds: Array<ModalHandle<string>["instanceId"]> = [];
+
+    function recordInstance({ instanceId }: ModalHandle<string>): void {
+      instanceIds.push(instanceId);
+    }
+
     render(
       <ModalProvider>
-        <RootModalOpener
-          rootName="outer"
-          onOpen={(handle) => {
-            pendingHandles.push(handle);
-          }}
-        />
+        <RootModalOpener rootName="outer" onOpen={recordInstance} />
         <ModalProvider>
-          <RootModalOpener
-            rootName="nested"
-            onOpen={(handle) => {
-              pendingHandles.push(handle);
-            }}
-          />
+          <RootModalOpener rootName="nested" onOpen={recordInstance} />
         </ModalProvider>
       </ModalProvider>,
     );
     render(
       <ModalProvider>
-        <RootModalOpener
-          rootName="adjacent"
-          onOpen={(handle) => {
-            pendingHandles.push(handle);
-          }}
-        />
+        <RootModalOpener rootName="adjacent" onOpen={recordInstance} />
       </ModalProvider>,
     );
 
@@ -159,11 +139,7 @@ describe("ModalProvider roots", () => {
     expect(
       screen.getByRole("dialog", { name: "adjacent modal" }),
     ).toHaveTextContent("Resolve adjacent");
-    expect(pendingHandles.map((handle) => handle.instanceId)).toEqual([
-      "modal-0",
-      "modal-0",
-      "modal-0",
-    ]);
+    expect(instanceIds).toEqual(["modal-0", "modal-0", "modal-0"]);
   });
 
   it("should keep one root live when another root is disposed", async () => {
@@ -176,7 +152,6 @@ describe("ModalProvider roots", () => {
           rootName="disposed root"
           onOpen={(handle) => {
             disposedHandle = handle;
-            pendingHandles.push(handle);
           }}
         />
       </ModalProvider>,
@@ -188,7 +163,6 @@ describe("ModalProvider roots", () => {
           rootName="live root"
           onOpen={(handle) => {
             liveHandle = handle;
-            pendingHandles.push(handle);
           }}
         />
       </ModalProvider>,

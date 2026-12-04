@@ -18,6 +18,7 @@ import { gzipSync } from "node:zlib";
 
 const repositoryRoot = new URL("../", import.meta.url);
 const repositoryPath = fileURLToPath(repositoryRoot);
+const typeFixturePath = join(repositoryPath, "scripts/packed-consumer");
 const temporaryRoot = mkdtempSync(
   join(tmpdir(), "react-modal-manager-package-"),
 );
@@ -156,10 +157,7 @@ try {
     'const before = new Set(Reflect.ownKeys(globalThis));\nawait import("@okyrychenko-dev/react-modal-manager");\nconst added = Reflect.ownKeys(globalThis).filter((key) => !before.has(key));\nif (added.length > 0) throw new Error(`Package added globals: ${added.join(", ")}`);\n',
   );
   const typeConsumer = readFileSync(
-    join(
-      repositoryPath,
-      "tests/consumers/package/package-consumer.typecheck.ts",
-    ),
+    join(typeFixturePath, "package-consumer.typecheck.ts"),
   );
   writeFileSync(join(consumerRoot, "consumer.mts"), typeConsumer);
   writeFileSync(join(consumerRoot, "consumer.cts"), typeConsumer);
@@ -172,37 +170,36 @@ try {
   mkdirSync(join(consumerModules, "@okyrychenko-dev"), { recursive: true });
   mkdirSync(join(consumerModules, "@types"), { recursive: true });
   cpSync(packageRoot, installedPackage, { recursive: true });
-  for (const packageName of [
-    "@okyrychenko-dev/type-utils",
-    "@types/react",
-    "react",
-  ]) {
+  for (const packageName of ["@okyrychenko-dev/type-utils", "react"]) {
     const target = join(repositoryPath, "node_modules", packageName);
     const link = join(consumerModules, packageName);
     mkdirSync(join(link, ".."), { recursive: true });
     symlinkSync(target, link, "dir");
   }
+  symlinkSync(
+    join(typeFixturePath, "node_modules/@types/react"),
+    join(consumerModules, "@types/react"),
+    "dir",
+  );
   execFileSync("node", [join(consumerRoot, "esm.mjs")], { stdio: "inherit" });
   const identityConsumer = join(consumerRoot, "definition-identity.mjs");
-  cpSync(
-    join(repositoryPath, "tests/consumers/package/definition-identity.mjs"),
-    identityConsumer,
-  );
+  cpSync(join(typeFixturePath, "definition-identity.mjs"), identityConsumer);
   execFileSync("node", [identityConsumer], { stdio: "inherit" });
   execFileSync("node", [join(consumerRoot, "cjs.cjs")], { stdio: "inherit" });
 
   execFileSync(
-    join(repositoryPath, "node_modules/.bin/tsc"),
+    join(typeFixturePath, "node_modules/.bin/tsc"),
     [
       "--noEmit",
       "--strict",
-      "--skipLibCheck",
       "--module",
       "NodeNext",
       "--moduleResolution",
       "NodeNext",
       "--target",
       "ES2020",
+      "--types",
+      "react",
       "consumer.mts",
       "consumer.cts",
     ],

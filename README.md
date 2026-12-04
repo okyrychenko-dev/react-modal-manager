@@ -4,9 +4,13 @@
 [![npm downloads](https://img.shields.io/npm/dm/@okyrychenko-dev/react-modal-manager.svg)](https://www.npmjs.com/package/@okyrychenko-dev/react-modal-manager)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-Open a dialog, await a typed result, and continue your application flow. Input and result types follow the modal definition or registry key; each `ModalProvider` owns an independent lifecycle.
+Use this package when you need an answer from a dialog. For example, open an
+edit dialog, wait for the new value, then save it. TypeScript checks what you
+pass in and what you get back.
 
-Use it for selection, editing and confirmation flows that return a result to their caller. The core manages opening, settlement and removal; your dialog components provide the shell, portal, styling and accessibility behavior.
+Each `ModalProvider` manages its own dialogs. The package opens them, returns
+their results and removes them. Your dialog components handle the layout,
+styling and accessibility.
 
 ## Installation
 
@@ -14,27 +18,50 @@ Use it for selection, editing and confirmation flows that return a result to the
 pnpm add @okyrychenko-dev/react-modal-manager
 ```
 
-The only peer dependency is React 18 or 19. TypeScript consumers need TypeScript 5.1 or later and compatible React type definitions. The example below also imports a guard from `@okyrychenko-dev/type-utils`; declare that dependency directly when copying it:
+The package has one peer dependency, React 18 or 19. If you use TypeScript,
+use version 5.1 or later and React types that match your setup. If you copy the
+confirmation button below, install `@okyrychenko-dev/type-utils` too.
 
 ```sh
 pnpm add @okyrychenko-dev/type-utils
 ```
 
+## Core API for 1.x
+
+In 1.x, we keep the public exports and types from
+`@okyrychenko-dev/react-modal-manager` compatible in both ESM and CommonJS.
+A Provider and the hooks or registries it uses must come from the same installed
+copy and module format.
+
+Type your dialog props with `ModalComponentProps<TInput, TResult>` and pass the
+component to `createModal()`. Then call `open()` on the manager from
+`useModalManager()` or on a typed registry. TypeScript checks the input and knows
+the result type in both cases. You can leave out the input when its type is
+`void` or `undefined`.
+[Custom dialog example without a UI library](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/examples/snippets/adoption-paths.typecheck.tsx)
+
 ## Start with a complete dialog
 
-Use the [plain React + Radix recipe](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/portable-react.md) to add confirmation to an existing React application. It includes the components, CSS and mounting instructions.
+To add a confirmation dialog to a React app, start with the
+[React and Radix example](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/portable-react.md).
+It includes the components, CSS and setup.
 
-The [Next.js + Radix example](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/examples/nextjs-dialog/README.md) also demonstrates sequential dialogs, launcher cleanup and render-error recovery. Run it against the current checkout with `pnpm run preview:nextjs`. Its manifest pins modal-manager 0.2.0, which lacks APIs used by the current example; the preview installs a packed build of the checkout instead.
+For Next.js, use the [Next.js and Radix example](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/examples/nextjs-dialog/README.md).
+It shows how to open dialogs one after another, close a dialog when its launcher
+unmounts and recover from render errors. Run `pnpm run preview:nextjs` to try it
+with this checkout. The preview builds and installs the local package because
+the example's pinned version, 0.2.0, lacks some APIs it uses.
 
-Both examples use the same composition:
+In both examples, the renderer sets up the Radix root, portal and overlay.
+The confirmation component supplies the dialog content and handles dismissal
+and initial focus. Pass the renderer and confirmation definition to
+`ModalProvider` and it renders the dialogs for you.
 
-- A renderer supplies the Radix root, portal and overlay.
-- Confirmation content supplies one dialog surface, title, description, dismissal policy and initial focus.
-- `ModalProvider` receives the renderer and confirmation definition and renders the dialogs automatically.
+The core package works on its own. Radix, React DOM and Next.js are used by
+the examples.
 
-Radix, React DOM and Next.js are example dependencies. The core does not require them.
-
-Inside the configured Provider, a caller can await the typed confirmation result:
+Put this button inside the configured Provider to open a confirmation dialog
+and read the result.
 
 ```tsx
 "use client";
@@ -79,7 +106,11 @@ export function ConfirmationButton(): ReactNode {
 }
 ```
 
-`result.confirmed` narrows the result; the negative branch exposes `result.reason`. This [checked caller](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/examples/snippets/ConfirmationButton.tsx) only displays the outcome. Perform application actions in the confirmed branch, inside the same `try` block.
+Check `result.confirmed` before acting on the answer. When it is false,
+`result.reason` tells you why. This example only shows the answer on screen.
+To delete the report, put the delete call in the confirmed branch inside
+the `try` block.
+[Confirmation button source](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/examples/snippets/ConfirmationButton.tsx)
 
 ### Outcomes
 
@@ -94,45 +125,105 @@ export function ConfirmationButton(): ReactNode {
 | Provider unmount                                                      | Rejects pending operations with reason `"provider-unmount"`                         |
 | Custom content `close(result)` / `reject(error)`                      | Resolves the typed result / rejects; non-Error rejections become `ModalRejectError` |
 
-Custom dialogs choose whether Cancel returns a result or dismisses the operation. The first `close`, `reject` or `dismiss` call settles the result; later calls are ignored. `closeDelayMs` can keep the settled instance rendered with status `"closing"`. Use `await handle.whenRemoved()` to wait for lifecycle removal, including removal during Provider disposal. It does not wait for a React DOM commit, focus restoration or animation completion. See [typed flows and cleanup](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/typed-flows.md).
+In a custom dialog you can decide what Cancel does. Call `close(result)` to
+return a value or dismiss the dialog to reject it. The first call to `close`,
+`reject` or `dismiss` sets the outcome. Later calls have no effect.
+
+Set `closeDelayMs` to keep the dialog rendered for a short time after its
+result is ready. During that time, its status is `"closing"`. Use
+`await handle.whenRemoved()` to wait until the Provider removes the instance
+from its list, including when the Provider is disposed. The DOM update,
+focus change and animation can finish at a different time.
+[Typed flows and cleanup](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/typed-flows.md)
 
 ### Reference confirmation
 
-`ModalProvider` uses the bundled unstyled confirmation unless you supply `confirmModal`. It provides dialog semantics, initial focus, Tab containment and focus restoration, but no overlay, portal or background isolation. When using a Radix renderer, supply content that composes one Radix dialog surface, as the recipes do; wrapping the built-in confirmation would create nested dialogs.
+`ModalProvider` uses an unstyled confirmation by default. Pass `confirmModal`
+to use your own. With `dismissible: false`, Escape does nothing and the Dismiss
+button is hidden. Cancel and Confirm still return results. Calling
+`handle.dismiss()` still rejects the result.
+
+The built-in confirmation uses the dialog role, sets the initial focus, keeps
+Tab inside the dialog and restores focus on close. An overlay, portal and background isolation are
+up to your app. With a Radix renderer, use the confirmation content from the
+recipe so the dialog has a single Radix surface.
 
 ## Custom flows and scope
 
-Define a component with `ModalComponentProps<TInput, TResult>`, create its definition with `createModal()`, then call `modal.open(definition, input)`. The returned `ModalHandle<TResult>` is awaitable and exposes `instanceId`, `dismiss()` and `whenRemoved()`. See the [typed flow guide](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/typed-flows.md) and [checked adoption examples](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/examples/snippets/adoption-paths.typecheck.tsx).
+`open()` returns a `ModalHandle<TResult>` you can await. It also has
+`instanceId`, `dismiss()` and `whenRemoved()`.
 
-Use a separate `createModalRegistry()` for each independent scope that opens dialogs outside React. A shared registry routes to its latest attached Provider; `dismiss(id)` and `closeAll()` target that Provider. Instance IDs are lifecycle-local and can repeat across Providers. Keep `handle.dismiss()` for deferred cancellation: it stays bound to the original operation when routing changes. See the [two-scope example](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/README.md#run-the-scope-example).
+Use a separate registry for each scope that opens dialogs outside React. If
+Providers share a registry, calls go to the one that attached most recently.
+If it detaches, calls go to the next most recently attached Provider.
+`isReady()` returns false when none are left. Reattaching a Provider puts it
+first again. Updating its settings keeps the same order.
 
-Registry `open`, `confirm`, `dismiss` and `closeAll` throw synchronously before attachment; `open` also throws for an unknown key. Check `isReady()` for attachment status. Ordinary descendant `useEffect` callbacks can open through their registry on mount; mount layout effects have no readiness guarantee. Hiding a Provider with React Activity ends pending operations with `provider-unmount`; revealing it permits new operations.
+Registry calls such as `dismiss(id)` and `closeAll()` follow that order.
+Different Providers can use the same instance ID. If you plan to dismiss a
+specific dialog later, keep its handle and call `handle.dismiss()`.
+[Two-scope example](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/README.md#run-the-scope-example)
 
-Unmounting a caller does not cancel its Provider-owned operation. Use `useOwnedModalHandles()` when the caller owns that lifetime: `owner.track(handle)` preserves the result or rejection and dismisses pending tracked handles on cleanup. Its returned promise has no handle members. Capture `const isActive = owner.captureLifetime()` before async work and check it before updating state or opening the next dialog. This hook is available in the current checkout.
+If the registry has no Provider, `open`, `confirm`, `dismiss` and
+`closeAll` throw right away. `open` also throws if the key is unknown.
+A child can open a dialog in its first `useEffect`. If it uses
+`useLayoutEffect`, the registry may still be waiting for a Provider.
 
-`ModalProvider` renders a viewport automatically. Use its `renderer` prop for a shell or portal. Adding the public `ModalViewport` renders the same instances again, including component effects; it does not replace the automatic viewport. Content receives context from the Provider's rendering location, so pass caller-specific data as typed input or place the context above the Provider. React error boundaries handle render failures; a render failure does not automatically settle the handle.
+When React Activity hides a Provider, pending operations reject with
+`provider-unmount`. You can open new dialogs when it becomes visible again.
 
-Use the same resolved package copy and module format for connected Providers, registries and hooks. Different copies, including ESM and CommonJS builds, have separate React contexts and registry attachment symbols.
+A dialog can stay open after the component that opened it unmounts. If you
+want it to close with that component, use `useOwnedModalHandles()`.
+`owner.track(handle)` gives you a plain promise with the same result or error.
+The hook dismisses any pending handles you tracked when it cleans up.
+Before starting async work, save `const isActive = owner.captureLifetime()`.
+Call `isActive()` before updating state or opening another dialog.
+This hook is available in the current checkout.
+
+`ModalProvider` already renders a viewport. Use its `renderer` prop to wrap
+the content or render it in a portal. The renderer gets the instance ID and
+status (`"open"` or `"closing"`). Your app handles the look, accessibility,
+focus and animation for custom dialogs. If you add a `ModalViewport`, the same
+dialogs render again and their effects run in both places.
+
+Dialog content reads React context where the Provider renders it. Put shared
+context above the Provider or pass data from the caller as typed input. Use a
+React error boundary to handle render errors. If the Provider stays mounted, a
+render error alone leaves the operation pending. If the Provider unmounts,
+pending operations reject with `provider-unmount`.
+
+## Upgrading from 0.3.0
+
+Calls that open dialogs, read results or wait for removal work the same way.
+You can now import `useOwnedModalHandles()` and `OwnedModalHandles` from the
+package root.
+
+If you used a timer to wait for the registry on mount, move the call into a
+child's `useEffect`. If you use React Activity, handle the `provider-unmount`
+rejection when it hides the Provider. Open a new dialog if you need one after
+the Provider is visible again.
 
 ## Guides and verification
 
 - [Registries, scope and context](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/registry-and-scope.md)
 - [Dialog integration and framework recipes](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/dialog-integration.md)
 - [Public API reference](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/api-reference.md)
-- [Package evidence and development commands](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/package-and-development.md)
+- [Package checks and development commands](https://github.com/okyrychenko-dev/react-modal-manager/blob/main/guides/package-and-development.md)
 
-Run these commands from the repository root after installing dependencies:
+After installing dependencies, run these commands from the repository root.
 
-| Command                                | Purpose                                                                                                                   |
+| Command                                | What it does                                                                                                              |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm run check`                       | Lint, formatting, typechecking, core tests and consumer snippet checks                                                    |
-| `pnpm run preview:nextjs`              | Build and serve the Next.js example with the packed local library; Ctrl+C stops the server and removes the temporary copy |
-| `pnpm run test:nextjs:unit`            | Typecheck and test the Next.js example in an isolated packed installation                                                 |
-| `pnpm run test:nextjs`                 | Also lint, build production output and exercise the example in Chromium                                                   |
-| `pnpm run build && pnpm run storybook` | Open the interactive stories                                                                                              |
-| `pnpm run test:storybook`              | Run Storybook browser tests                                                                                               |
+| `pnpm run check`                       | Check lint, formatting and types. Run the core tests and check the example snippets.                                      |
+| `pnpm run preview:nextjs`              | Build and serve the Next.js example with the packed local library. Press Ctrl+C to stop it and remove the temporary copy. |
+| `pnpm run test:nextjs:unit`            | Check types and run tests in a separate copy of the Next.js example with the packed library installed.                    |
+| `pnpm run test:nextjs`                 | Run the unit checks, lint the example, build it for production and test it in Chromium.                                   |
+| `pnpm run build && pnpm run storybook` | Build the library and open the interactive stories.                                                                       |
+| `pnpm run test:storybook`              | Run the Storybook tests in the browser.                                                                                   |
 
-Browser tests require Playwright Chromium: `pnpm exec playwright install chromium`. The preview does not require it. Browser coverage is limited to the exercised scenarios; it does not establish full accessibility compliance.
+For browser tests, install Chromium with `pnpm exec playwright install chromium`.
+You can run the preview without it. The browser tests cover specific scenarios.
+A full accessibility review covers more than those tests.
 
 ## License
 

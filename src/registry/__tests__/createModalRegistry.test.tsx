@@ -62,16 +62,12 @@ describe("createModalRegistry", () => {
 
     expectTypeOf(assertInvalidCalls).toEqualTypeOf<VoidFunction>();
 
-    render(
-      <RegistryProviders registry={registry} showFirst showSecond={false} />,
-    );
-
-    const handle = registry.open("test", { label: "Typed modal" });
-
-    expectTypeOf(handle).toEqualTypeOf<ModalHandle<RegistryTestResult>>();
-    expectTypeOf(handle).resolves.toEqualTypeOf<RegistryTestResult>();
-
-    dismissHandle(handle);
+    expectTypeOf(registry.open<"test">).returns.toEqualTypeOf<
+      ModalHandle<RegistryTestResult>
+    >();
+    expectTypeOf(
+      registry.open<"test">,
+    ).returns.resolves.toEqualTypeOf<RegistryTestResult>();
   });
 
   it("should report unready and reject opening before a provider mounts", () => {

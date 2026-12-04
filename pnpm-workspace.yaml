@@ -1,6 +1,7 @@
-# The checked consumer examples own their integration dependencies.
+# Checked consumers own their dependencies.
 packages:
   - examples/snippets
+  - scripts/packed-consumer
 allowBuilds:
   esbuild: true
 # Keep the repository's newly published runtime dependency installable under

@@ -36,17 +36,17 @@ const renameModal = createModal<RenameInput, RenameResult>({
 const registry = createModalRegistry({ rename: renameModal });
 
 declare const manager: ModalManager;
+declare function expectType<T>(value: T): void;
 
 const handle: ModalHandle<RenameResult> = registry.open("rename", {
   currentName: "Quarterly report",
 });
 
-// @ts-expect-error The packed declarations must reject invalid modal input.
+// @ts-expect-error The registry input must match the selected definition.
 registry.open("rename", { reportName: "Quarterly report" });
-
-// @ts-expect-error A modal with required input cannot be opened without it.
+// @ts-expect-error A modal with required input must receive it.
 manager.open(renameModal);
-// @ts-expect-error A registry entry with required input cannot be opened without it.
+// @ts-expect-error A registry entry with required input must receive it.
 registry.open("rename");
 
 type EmptyModalValue = ReturnType<VoidFunction>;
@@ -72,65 +72,51 @@ const confirmation: ModalHandle<ConfirmModalResult> = manager.confirm({
 const registryConfirmation: ModalHandle<ConfirmModalResult> = registry.confirm({
   title: "Registry confirmation",
 });
-const confirmationPromise: Promise<ConfirmModalResult> = confirmation;
-const confirmationId: ModalInstanceId = confirmation.instanceId;
-const registryConfirmationId: ModalInstanceId = registryConfirmation.instanceId;
-const removals: Array<Promise<void>> = [
+
+expectType<Promise<ConfirmModalResult>>(confirmation);
+expectType<ModalInstanceId>(confirmation.instanceId);
+expectType<ModalInstanceId>(registryConfirmation.instanceId);
+expectType<Array<Promise<void>>>([
   handle.whenRemoved(),
   directInfoHandle.whenRemoved(),
   registryInfoHandle.whenRemoved(),
   confirmation.whenRemoved(),
   registryConfirmation.whenRemoved(),
-];
-void removals;
+]);
+
 confirmation.dismiss();
 registryConfirmation.dismiss("close-all");
-void confirmation.then((result) => {
+
+confirmation.then((result) => {
   if (!result.confirmed) {
     const reason: "cancel" | "dismiss" = result.reason;
     return reason;
   }
   return result.confirmed;
 });
-void confirmationPromise;
-void confirmationId;
-void registryConfirmationId;
 
 function Renderer({ children, modal }: ModalRendererProps): ReactNode {
   modal.status satisfies "open" | "closing";
   return children;
 }
 
-const providerProps: ComponentProps<typeof ModalProvider> = {
+expectType<ComponentProps<typeof ModalProvider>>({
   children: null,
   renderer: Renderer,
-};
-
-void confirmation;
-void directInfoHandle;
-void handle;
-void registryInfoHandle;
-void providerProps;
+});
 
 declare const owner: OwnedModalHandles;
-const tracked = owner.track(handle);
-const trackedResult: Promise<RenameResult> = tracked;
-const isActive: () => boolean = owner.captureLifetime();
-owner.dismissAll();
-// A plain promise must not be accepted in place of an owner-bound handle.
-const acceptsPlainPromise: Promise<RenameResult> extends Parameters<
-  OwnedModalHandles["track"]
->[0]
-  ? true
-  : false = false;
-// The inferred result must not widen to an unrelated result type.
-const returnsNumber: typeof tracked extends Promise<number> ? true : false =
-  false;
-void acceptsPlainPromise;
-void returnsNumber;
-void trackedResult;
-void tracked;
-void isActive;
 
-const ownedHook: () => OwnedModalHandles = useOwnedModalHandles;
-void ownedHook;
+const tracked = owner.track(handle);
+
+expectType<Promise<RenameResult>>(tracked);
+expectType<() => boolean>(owner.captureLifetime());
+
+owner.dismissAll();
+// @ts-expect-error Tracking requires a modal handle with its own dismiss method.
+owner.track(tracked);
+
+// @ts-expect-error The tracked promise must keep its declared result type.
+expectType<Promise<number>>(tracked);
+
+expectType<() => OwnedModalHandles>(useOwnedModalHandles);

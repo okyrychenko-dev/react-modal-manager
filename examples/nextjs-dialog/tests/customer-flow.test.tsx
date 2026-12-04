@@ -116,14 +116,13 @@ describe("customer flow ownership", () => {
       screen.getByRole("button", { name: "Start customer flow" }),
     );
 
-    act(() => {
-      fireEvent.click(
-        screen.getByRole("button", { name: "Select Ada Lovelace" }),
-      );
-      rerender(
-        <ModalProvider renderer={CustomerFlowRenderer}>{null}</ModalProvider>,
-      );
-    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Select Ada Lovelace" }),
+    );
+
+    rerender(
+      <ModalProvider renderer={CustomerFlowRenderer}>{null}</ModalProvider>,
+    );
 
     await act(async () => {
       await Promise.resolve();

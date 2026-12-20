@@ -43,7 +43,13 @@ export function createModalLifecycle(
 
   const notifyObservers = (): void => {
     for (const observer of observers) {
-      observer();
+      try {
+        observer();
+      } catch (error) {
+        globalThis.queueMicrotask(() => {
+          console.error("Modal lifecycle subscriber failed", error);
+        });
+      }
     }
   };
 

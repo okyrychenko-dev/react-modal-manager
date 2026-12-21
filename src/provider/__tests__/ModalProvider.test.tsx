@@ -36,6 +36,7 @@ describe("ModalProvider", () => {
     "should expose removal completion on %s open and confirm handles",
     async (source) => {
       vi.useFakeTimers();
+
       const registry = createModalRegistry({ rename: renameReportModal });
       const { result, unmount } = renderHook(() => useModalManager(), {
         wrapper: ({ children }) => (
@@ -45,6 +46,7 @@ describe("ModalProvider", () => {
         ),
       });
       const handles: Array<ModalHandle<unknown>> = [];
+
       act(() => {
         if (source === "manager") {
           handles.push(
@@ -64,37 +66,48 @@ describe("ModalProvider", () => {
           );
         }
       });
+
       const removed = vi.fn();
       const removals = handles.map((handle) => handle.whenRemoved());
+
       for (const removal of removals) {
         void removal.then(removed);
       }
+
       const outcomes = handles.map((handle) =>
         handle.catch((error: unknown) => error),
       );
+
       act(() => {
         for (const handle of handles) {
           handle.dismiss();
         }
       });
+
       for (const outcome of outcomes) {
         await expect(outcome).resolves.toMatchObject({ reason: "dismiss" });
       }
       expect(removed).not.toHaveBeenCalled();
+
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
       });
+
       await Promise.all(removals);
+
       expect(removed).toHaveBeenCalledTimes(2);
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
       act(() => {
         handles.push(registry.confirm({ title: "Pending at unmount" }));
       });
+
       const pending = handles[2];
       const pendingOutcome = pending.catch((error: unknown) => error);
       const pendingRemoval = pending.whenRemoved();
+
       unmount();
+
       await expect(pendingOutcome).resolves.toMatchObject({
         reason: "provider-unmount",
       });
@@ -115,6 +128,7 @@ describe("ModalProvider", () => {
     delete document.body.dataset.rejectValue;
     delete document.body.dataset.result;
     delete document.body.dataset.unmountDismissReason;
+
     vi.useRealTimers();
   });
 
@@ -122,46 +136,61 @@ describe("ModalProvider", () => {
     vi.useFakeTimers();
     const registry = createModalRegistry({});
     const opener = document.createElement("button");
+
     document.body.append(opener);
     opener.focus();
+
     const { unmount } = render(
       <ModalProvider registry={registry} closeDelayMs={100}>
         <span>Scope</span>
       </ModalProvider>,
     );
+
     let lower: Optional<ModalHandle<unknown>>;
     let upper: Optional<ModalHandle<unknown>>;
     const lowerRejected = vi.fn();
     const upperRejected = vi.fn();
+
     act(() => {
       lower = registry.confirm({ title: "Lower" });
       void lower.catch(lowerRejected);
     });
+
     act(() => {
       upper = registry.confirm({ title: "Upper", confirmText: "Upper action" });
       void upper.catch(upperRejected);
     });
+
     const upperAction = screen.getByRole("button", { name: "Upper action" });
+
     act(() => lower?.dismiss());
+
     await act(async () => {
       await Promise.resolve();
     });
+
     expect(lowerRejected).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("dialog", { name: "Lower" })).toBeInTheDocument();
     expect(upperAction).toHaveFocus();
+
     act(() => {
       vi.advanceTimersByTime(100);
     });
+
     expect(
       screen.queryByRole("dialog", { name: "Lower" }),
     ).not.toBeInTheDocument();
     expect(upperAction).toHaveFocus();
+
     unmount();
+
     await act(async () => {
       await Promise.resolve();
     });
+
     expect(upperRejected).toHaveBeenCalledTimes(1);
     expect(opener).toHaveFocus();
+
     act(() => {
       vi.runAllTimers();
     });
@@ -173,24 +202,31 @@ describe("ModalProvider", () => {
   it("should restore the outside opener when an entire confirmation stack unmounts", async () => {
     const registry = createModalRegistry({});
     const opener = document.createElement("button");
+
     document.body.append(opener);
     opener.focus();
+
     const { unmount } = render(
       <ModalProvider registry={registry}>
         <span>Scope</span>
       </ModalProvider>,
     );
     const rejected = vi.fn();
+
     act(() => {
       void registry.confirm({ title: "Lower" }).catch(rejected);
     });
+
     act(() => {
       void registry.confirm({ title: "Upper" }).catch(rejected);
     });
+
     unmount();
+
     await act(async () => {
       await Promise.resolve();
     });
+
     expect(rejected).toHaveBeenCalledTimes(2);
     expect(opener).toHaveFocus();
     opener.remove();
@@ -623,6 +659,7 @@ describe("ModalProvider", () => {
 
   it("should use an updated closeDelayMs for subsequently opened modals", async () => {
     vi.useFakeTimers();
+
     const { rerender } = render(
       <ModalProvider closeDelayMs={0} renderer={TestRenderer}>
         <OpenRenameModalExample />
@@ -648,6 +685,107 @@ describe("ModalProvider", () => {
     });
 
     expect(screen.queryByTestId("modal-shell")).not.toBeInTheDocument();
+  });
+
+  it.each([0, -1, NaN, -Infinity, Infinity, 2_147_483_648])(
+    "should remove immediately with closeDelayMs %s",
+    async (closeDelayMs) => {
+      vi.useFakeTimers();
+
+      const registry = createModalRegistry({ rename: renameReportModal });
+
+      render(
+        <ModalProvider registry={registry} closeDelayMs={closeDelayMs}>
+          {null}
+        </ModalProvider>,
+      );
+
+      let handle: Optional<ModalHandle<RenameReportResult>>;
+
+      act(() => {
+        handle = registry.open("rename", {
+          currentName: "Draft",
+          reportId: "draft",
+        });
+      });
+
+      assertDefined(handle);
+
+      const removed = vi.fn();
+      const removal = handle.whenRemoved().then(removed);
+
+      fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+
+      await expect(handle).resolves.toMatchObject({ status: "renamed" });
+      expect(removed).toHaveBeenCalledOnce();
+      await removal;
+    },
+  );
+
+  it("should preserve a scheduled removal when the delay becomes unsupported", async () => {
+    vi.useFakeTimers();
+
+    const registry = createModalRegistry({ rename: renameReportModal });
+    const maxDelayMs = 2_147_483_647;
+    const { rerender } = render(
+      <ModalProvider registry={registry} closeDelayMs={maxDelayMs}>
+        {null}
+      </ModalProvider>,
+    );
+
+    function openRename(): ModalHandle<RenameReportResult> {
+      let handle: Optional<ModalHandle<RenameReportResult>>;
+
+      act(() => {
+        handle = registry.open("rename", {
+          currentName: "Draft",
+          reportId: "draft",
+        });
+      });
+
+      assertDefined(handle);
+
+      return handle;
+    }
+
+    const delayed = openRename();
+    const delayedRemoved = vi.fn();
+    const delayedRemoval = delayed.whenRemoved().then(delayedRemoved);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+
+    await expect(delayed).resolves.toMatchObject({ status: "renamed" });
+
+    rerender(
+      <ModalProvider registry={registry} closeDelayMs={maxDelayMs + 1}>
+        {null}
+      </ModalProvider>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(maxDelayMs - 1);
+    });
+
+    expect(delayedRemoved).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+
+    expect(delayedRemoved).toHaveBeenCalledOnce();
+
+    await delayedRemoval;
+
+    const immediate = openRename();
+    const immediateRemoved = vi.fn();
+    const immediateRemoval = immediate.whenRemoved().then(immediateRemoved);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+
+    await expect(immediate).resolves.toMatchObject({ status: "renamed" });
+    expect(immediateRemoved).toHaveBeenCalledOnce();
+
+    await immediateRemoval;
   });
 
   it("should clear scheduled modal removal timers when provider unmounts", async () => {

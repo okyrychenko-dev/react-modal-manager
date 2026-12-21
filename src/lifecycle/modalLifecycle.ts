@@ -17,6 +17,8 @@ import type {
   ModalLifecycleState,
 } from "./modalLifecycle.types";
 
+const MAX_CLOSE_DELAY_MS = 2_147_483_647;
+
 export function createModalLifecycle(
   options: CreateModalLifecycleOptions,
 ): ModalLifecycle {
@@ -117,7 +119,10 @@ export function createModalLifecycle(
       return;
     }
 
-    if (closeDelayMs <= 0) {
+    const isValidCloseDelay =
+      closeDelayMs > 0 && closeDelayMs <= MAX_CLOSE_DELAY_MS;
+
+    if (!isValidCloseDelay) {
       removeInstance(instanceId);
       return;
     }

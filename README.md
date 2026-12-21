@@ -187,10 +187,20 @@ focus and animation for custom dialogs. If you add a `ModalViewport`, the same
 dialogs render again and their effects run in both places.
 
 Dialog content reads React context where the Provider renders it. Put shared
-context above the Provider or pass data from the caller as typed input. Use a
-React error boundary to handle render errors. If the Provider stays mounted, a
-render error alone leaves the operation pending. If the Provider unmounts,
-pending operations reject with `provider-unmount`.
+context above the Provider or pass data from the caller as typed input.
+
+Wrap each dialog's content in its own React error boundary. In the fallback,
+show a button that calls the dialog's `dismiss()`. The caller receives a
+`ModalDismissError` with reason `"dismiss"`, and `whenRemoved()` resolves when
+the lifecycle removes the dialog. Other dialogs in the same Provider stay usable.
+
+Your app reports the error. The boundary catches render errors in its children.
+Handle errors from event handlers and async work where they occur.
+
+If a dialog fails to render, its result stays pending until an action such as
+dismissal settles it. If the error happens during exit, the result keeps its
+original value or error, and the removal delay still applies. When the Provider
+unmounts, pending operations reject with reason `"provider-unmount"`.
 
 ## Upgrading from 0.3.0
 

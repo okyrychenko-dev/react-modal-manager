@@ -130,7 +130,9 @@ return a value or dismiss the dialog to reject it. The first call to `close`,
 `reject` or `dismiss` sets the outcome. Later calls have no effect.
 
 Set `closeDelayMs` to keep the dialog rendered for a short time after its
-result is ready. During that time, its status is `"closing"`. Use
+result is ready. A positive delay up to 2,147,483,647 ms keeps the instance in
+`"closing"` until the timer expires. Zero, negative values, `NaN`, infinities,
+and values above that limit remove the instance immediately. Use
 `await handle.whenRemoved()` to wait until the Provider removes the instance
 from its list, including when the Provider is disposed. The DOM update,
 focus change and animation can finish at a different time.

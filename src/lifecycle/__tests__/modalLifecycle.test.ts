@@ -65,6 +65,101 @@ describe("modal lifecycle", () => {
     expect(lifecycle.getSnapshot().instances).toEqual([]);
   });
 
+  it("should open and settle a live handle when a subscriber throws", async () => {
+    const lifecycle = createModalLifecycle({ closeDelayMs: 0 });
+    const failure = new Error("broken subscriber");
+    const report = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const healthyObserver = vi.fn();
+
+    try {
+      lifecycle.subscribe(() => {
+        throw failure;
+      });
+      lifecycle.subscribe(healthyObserver);
+
+      const handle = lifecycle.open(testModal, { message: "Observed" });
+      const result = handle.catch((error: unknown) => error);
+      const removal = handle.whenRemoved();
+
+      expect(healthyObserver).toHaveBeenCalledTimes(1);
+      expect(() => handle.dismiss()).not.toThrow();
+      expect(await result).toBeInstanceOf(ModalDismissError);
+      await removal;
+
+      expect(healthyObserver).toHaveBeenCalledTimes(3);
+      expect(lifecycle.getSnapshot().instances).toEqual([]);
+      expect(report).toHaveBeenCalledTimes(3);
+      expect(report).toHaveBeenCalledWith(
+        "Modal lifecycle subscriber failed",
+        failure,
+      );
+    } finally {
+      report.mockRestore();
+    }
+  });
+
+  it("should finish delayed removal and disposal when a subscriber throws", async () => {
+    vi.useFakeTimers();
+    const lifecycle = createModalLifecycle({ closeDelayMs: 100 });
+    const report = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const healthyObserver = vi.fn();
+
+    try {
+      const delayed = lifecycle.open(testModal, { message: "Delayed" });
+      const closing = lifecycle.open(testModal, { message: "Closing" });
+      const pending = lifecycle.open(testModal, { message: "Pending" });
+      const delayedResult = delayed.catch((error: unknown) => error);
+      const closingResult = closing.catch((error: unknown) => error);
+      const pendingResult = pending.catch((error: unknown) => error);
+      const delayedRemoval = delayed.whenRemoved();
+      const closingRemoval = closing.whenRemoved();
+      const pendingRemoval = pending.whenRemoved();
+
+      lifecycle.subscribe(() => {
+        throw new Error("broken subscriber");
+      });
+      lifecycle.subscribe(healthyObserver);
+
+      delayed.dismiss();
+
+      expect(await delayedResult).toBeInstanceOf(ModalDismissError);
+
+      await vi.advanceTimersByTimeAsync(100);
+      await delayedRemoval;
+
+      expect(lifecycle.getSnapshot().instances).toHaveLength(2);
+
+      closing.dismiss();
+      lifecycle.dispose();
+
+      expect(await closingResult).toMatchObject({ reason: "dismiss" });
+      expect(await pendingResult).toMatchObject({ reason: "provider-unmount" });
+
+      await Promise.all([closingRemoval, pendingRemoval]);
+
+      expect(lifecycle.getSnapshot().instances).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(healthyObserver).toHaveBeenCalledTimes(4);
+
+      lifecycle.resume();
+
+      const next = lifecycle.open(testModal, { message: "New" });
+      const nextResult = next.catch((error: unknown) => error);
+
+      lifecycle.dispose();
+
+      expect(await nextResult).toMatchObject({ reason: "provider-unmount" });
+      expect(healthyObserver).toHaveBeenCalledTimes(4);
+      expect(report).toHaveBeenCalledTimes(4);
+    } finally {
+      report.mockRestore();
+    }
+  });
+
   it("should expose state created before an observer subscribes", () => {
     const lifecycle = createModalLifecycle({ closeDelayMs: 0 });
     lifecycle
